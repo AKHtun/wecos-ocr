@@ -38,8 +38,8 @@ Issues = "https://github.com/AKHtun/wecos-ocr/issues"
 
 [project.optional-dependencies]
 pdf = ["pymupdf>=1.23.0"]
-transformers = ["torch>=2.0.0", "transformers>=4.40.0"]
-all = ["pymupdf>=1.23.0", "torch>=2.0.0", "transformers>=4.40.0", "pytesseract>=0.3.10"]
+tesseract = ["pytesseract>=0.3.10"]
+all = ["pymupdf>=1.23.0", "pytesseract>=0.3.10"]
 
 [project.scripts]
 wecos-ocr = "wecos_ocr.cli:main"
@@ -50,3 +50,9 @@ packages = ["wecos_ocr"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+"wecos_ocr/linguistics/syllable.py" = ["E741"]

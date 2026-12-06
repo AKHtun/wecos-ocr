@@ -1,4 +1,5 @@
-from wecos_ocr.linguistics import segment_syllables, syllable_break, clean_myanmar_canonical
+from wecos_ocr.linguistics import clean_myanmar_canonical, segment_syllables
+
 
 def test_zin_maung_maung_table_7():
     assert segment_syllables("အဗ္ဘန္တရသရက်") == ["အဗ္ဘန္တ", "ရ", "သ", "ရက်"]

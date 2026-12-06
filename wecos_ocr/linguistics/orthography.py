@@ -11,7 +11,6 @@ import logging
 import re
 import unicodedata
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .normalizer import clean_myanmar_canonical
 from .syllable import segment_syllables
@@ -70,13 +69,13 @@ _GRAMMAR_PARTICLES: set[str] = {
 class MyanmarOrthographyGuard:
     """Ground-truth lexical validator and OCR spell repair using MLC 2003 standard."""
 
-    def __init__(self, custom_words_path: Optional[Path] = None):
-        self.words: Set[str] = set()
+    def __init__(self, custom_words_path: Path | None = None):
+        self.words: set[str] = set()
         self.max_word_len: int = 0
         self._loaded: bool = False
         self._load(custom_words_path)
 
-    def _load(self, custom_path: Optional[Path] = None) -> None:
+    def _load(self, custom_path: Path | None = None) -> None:
         """Load bundled or custom headword list."""
         try:
             if custom_path and custom_path.exists():
@@ -91,8 +90,7 @@ class MyanmarOrthographyGuard:
                 w = unicodedata.normalize("NFC", line.strip())
                 if w:
                     self.words.add(w)
-                    if len(w) > self.max_word_len:
-                        self.max_word_len = len(w)
+                    self.max_word_len = max(self.max_word_len, len(w))
 
             self.words.update(_COMMON_BASE_WORDS)
             self._loaded = True
@@ -100,13 +98,13 @@ class MyanmarOrthographyGuard:
         except Exception as exc:
             _logger.error("Failed to load orthography dictionary: %s", exc)
 
-    def segment_maxmatch(self, text: str) -> List[str]:
+    def segment_maxmatch(self, text: str) -> list[str]:
         """Dictionary-guided Maximum Matching word tokenization with syllable fallback."""
         if not text:
             return []
 
         text = clean_myanmar_canonical(text.strip())
-        tokens: List[str] = []
+        tokens: list[str] = []
         n = len(text)
         i = 0
 
@@ -139,7 +137,7 @@ class MyanmarOrthographyGuard:
 
         return tokens
 
-    def suggest_ocr_fixes(self, word: str, max_suggestions: int = 3) -> List[str]:
+    def suggest_ocr_fixes(self, word: str, max_suggestions: int = 3) -> list[str]:
         """Suggest candidate correct spellings by swapping common OCR visual confusion pairs."""
         norm_word = clean_myanmar_canonical(word.strip())
         if norm_word in self.words:
@@ -162,8 +160,8 @@ class MyanmarOrthographyGuard:
         self,
         text: str,
         *,
-        document_year: Optional[int] = None,
-        use_dictionary: Optional[bool] = None,
+        document_year: int | None = None,
+        use_dictionary: bool | None = None,
     ) -> tuple[str, dict[str, int]]:
         """Repair OCR text: the literal ligature table always, the dictionary guesser only if asked.
 
@@ -244,7 +242,7 @@ class MyanmarOrthographyGuard:
         return "\n".join(lines_out), telemetry
 
 
-_instance: Optional[MyanmarOrthographyGuard] = None
+_instance: MyanmarOrthographyGuard | None = None
 
 def get_myanmar_orthography_guard() -> MyanmarOrthographyGuard:
     global _instance
@@ -255,8 +253,8 @@ def get_myanmar_orthography_guard() -> MyanmarOrthographyGuard:
 def repair_ocr_spelling(
     text: str,
     *,
-    document_year: Optional[int] = None,
-    use_dictionary: Optional[bool] = None,
+    document_year: int | None = None,
+    use_dictionary: bool | None = None,
 ) -> tuple[str, dict[str, int]]:
     return get_myanmar_orthography_guard().repair_ocr_text(
         text, document_year=document_year, use_dictionary=use_dictionary

@@ -1,6 +1,6 @@
 # wecos-ocr
 
-[![PyPI version](https://img.shields.io/badge/pypi-v0.1.0-blue.svg)](https://pypi.org/project/wecos-ocr/)
+[![Version](https://img.shields.io/badge/version-v0.1.0-blue.svg)](https://github.com/AKHtun/wecos-ocr/releases)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-brightgreen.svg)](https://www.python.org/downloads/)
 
@@ -29,22 +29,41 @@ Everything here runs **locally**: inference, retrieval and the corpora never lea
 1. **Adaptive Scanned-Plate Vision Preprocessing:** Automatic de-yellowing, CLAHE local contrast stretching, and plate normalization for degraded 20th-century historical scans.
 2. **Formal 12-Category Syllable Segmentation FSA:** Deterministic finite-state automaton implementing the complete 4-character lookahead cascade from *Zin Maung Maung & Yoshiki Mikami (IJCNLP-08)* (99.96% accuracy on MLC 2003 orthography).
 3. **MLC 2003 Orthographic Repair:** Dictionary-guided Maximum Matching (MaxMatch) tokenization, optical confusion pair repair (`စျ` $\rightarrow$ `ဈ`, `ဇက္ပဲ` $\rightarrow$ `ဇကွဲ`, `ခစွေး` $\rightarrow$ `ခခွေး`), and Burmese Zero (`၀`) vs Wa (`ဝ`) contextual disambiguation. The literal ligature table always runs; the **dictionary guesser is opt-in** (see [Historical documents](#historical-documents-the-dictionary-pass-is-opt-in)).
-4. **Multi-Backend Neural Inference:** Seamless dispatch across local Ollama / vLLM, HuggingFace Transformers, and Tesseract zero-GPU fallback.
+4. **Multi-Backend Inference:** Dispatch across local Ollama VLM inference and Tesseract zero-GPU CPU fallback.
 
 ---
 
 ## Installation
 
+> **Note:** PyPI publishing for `wecos-ocr` is pending. Until the package is live on PyPI, install directly from GitHub:
+
 ```bash
-# Core library (lightweight, <5MB)
-pip install wecos-ocr
+# Core library (lightweight, <5MB — Pillow + NumPy only)
+pip install "git+https://github.com/AKHtun/wecos-ocr.git"
 
-# With PDF support
-pip install "wecos-ocr[pdf]"
+# With PDF support (PyMuPDF)
+pip install "wecos-ocr[pdf] @ git+https://github.com/AKHtun/wecos-ocr.git"
 
-# Full suite with PyTorch & Transformers
-pip install "wecos-ocr[all]"
+# With Tesseract Python bindings
+pip install "wecos-ocr[tesseract] @ git+https://github.com/AKHtun/wecos-ocr.git"
+
+# Full suite (PDF + Tesseract bindings)
+pip install "wecos-ocr[all] @ git+https://github.com/AKHtun/wecos-ocr.git"
 ```
+
+### Tesseract system prerequisite (for `--backend tesseract`)
+
+The `[tesseract]` / `[all]` extra installs `pytesseract`, which requires the **Tesseract binary** and the **Myanmar (`mya`) traineddata** installed on your system:
+
+```bash
+# Debian / Ubuntu
+sudo apt-get install tesseract-ocr tesseract-ocr-mya
+
+# macOS (Homebrew)
+brew install tesseract tesseract-lang
+```
+
+On Windows, install Tesseract-OCR to `C:\Program Files\Tesseract-OCR` with the Myanmar language pack selected. Use `--lang` (default `mya`, e.g. `--lang mya+eng` or `--lang san`) to switch languages.
 
 ---
 
@@ -70,12 +89,20 @@ print(sylls)
 ### 2. Command-Line Interface (CLI)
 
 ```bash
-# Transcribe an image
+# Transcribe an image (uses hf.co/AKHtun/wecos-myanmar-ocr-8b-GGUF by default)
 wecos-ocr image page.jpg --enhance
 
-# Convert a full PDF book to Markdown with checkpoint resume
+# Use Tesseract CPU fallback with a custom language
+wecos-ocr image inscription.jpg --backend tesseract --lang mya+eng
+
+# Convert a full PDF book to Markdown with per-page checkpoint resume
 wecos-ocr pdf book.pdf --output book.md --enhance --backend ollama
+
+# Check CLI version
+wecos-ocr --version
 ```
+
+> **PDF note:** `convert_pdf_to_md` renders at 150 DPI by default (configurable via `--dpi`), persists per-page checkpoints next to `--output` so interrupted runs resume automatically (pass `--no-resume` to start fresh), and assembles the full Markdown document at completion.
 
 ---
 

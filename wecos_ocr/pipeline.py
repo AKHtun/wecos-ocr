@@ -1,11 +1,14 @@
 """End-to-End Transcription Pipeline & PDF Document Processing."""
 
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
+
 from PIL import Image
 
 from .backends import BaseOCRBackend, OllamaBackend, TesseractBackend
+from .backends.ollama import DEFAULT_OLLAMA_MODEL
 from .linguistics import clean_myanmar_canonical, repair_ocr_spelling, segment_syllables
 from .vision import enhance_scanned_plate, is_yellowed_or_low_contrast
 
@@ -16,13 +19,13 @@ class OCRResult:
     text: str
     raw_text: str
     engine: str
-    telemetry: Dict[str, Any] = field(default_factory=dict)
-    syllables: List[str] = field(default_factory=list)
+    telemetry: dict[str, Any] = field(default_factory=dict)
+    syllables: list[str] = field(default_factory=list)
 
 
 def _get_backend(name: str, **kwargs) -> BaseOCRBackend:
     name_lower = name.lower()
-    if name_lower in ("ollama", "vllm"):
+    if name_lower == "ollama":
         return OllamaBackend(**kwargs)
     elif name_lower == "tesseract":
         return TesseractBackend(**kwargs)
@@ -31,14 +34,16 @@ def _get_backend(name: str, **kwargs) -> BaseOCRBackend:
 
 
 def transcribe(
-    input_source: Union[str, Path, Image.Image],
-    backend: Union[str, BaseOCRBackend] = "ollama",
-    model: str = "wecos-myanmar-ocr-qwen3:8b",
+    input_source: str | Path | Image.Image,
+    backend: str | BaseOCRBackend = "ollama",
+    model: str = DEFAULT_OLLAMA_MODEL,
     enhance: bool = True,
     repair: bool = True,
-    document_year: Optional[int] = None,
-    use_dictionary: Optional[bool] = None,
-    prompt: Optional[str] = None,
+    document_year: int | None = None,
+    use_dictionary: bool | None = None,
+    prompt: str | None = None,
+    lang: str | None = None,
+    timeout: int | None = None,
     **backend_kwargs,
 ) -> OCRResult:
     """Transcribe a single image or image file into clean Myanmar Unicode text.
@@ -64,8 +69,15 @@ def transcribe(
 
     # 3. Model inference
     if isinstance(backend, str):
-        if backend == "ollama" and "model" not in backend_kwargs:
-            backend_kwargs["model"] = model
+        backend_lower = backend.lower()
+        if backend_lower == "ollama":
+            if "model" not in backend_kwargs:
+                backend_kwargs["model"] = model
+            if timeout is not None and "timeout" not in backend_kwargs:
+                backend_kwargs["timeout"] = timeout
+        elif backend_lower == "tesseract":
+            if lang is not None and "lang" not in backend_kwargs:
+                backend_kwargs["lang"] = lang
         engine_instance = _get_backend(backend, **backend_kwargs)
         engine_name = backend
     else:
@@ -76,7 +88,7 @@ def transcribe(
 
     # 4. Orthographic and syllable repair
     repaired_text = clean_myanmar_canonical(raw_text)
-    telemetry: Dict[str, Any] = {"enhanced_vision": enhanced_applied}
+    telemetry: dict[str, Any] = {"enhanced_vision": enhanced_applied}
 
     if repair:
         repaired_text, rep_telem = repair_ocr_spelling(
@@ -96,17 +108,25 @@ def transcribe(
 
 
 def convert_pdf_to_md(
-    pdf_path: Union[str, Path],
-    output_md: Optional[Union[str, Path]] = None,
+    pdf_path: str | Path,
+    output_md: str | Path | None = None,
     backend: str = "ollama",
-    model: str = "wecos-myanmar-ocr-qwen3:8b",
+    model: str = DEFAULT_OLLAMA_MODEL,
     dpi: int = 150,
     enhance: bool = True,
     repair: bool = True,
-    document_year: Optional[int] = None,
-    use_dictionary: Optional[bool] = None,
+    document_year: int | None = None,
+    use_dictionary: bool | None = None,
+    lang: str | None = None,
+    timeout: int | None = None,
+    checkpoint_dir: str | Path | None = None,
+    resume: bool = True,
 ) -> str:
-    """Convert a multi-page PDF book into clean, assembled Markdown."""
+    """Convert a multi-page PDF book into clean, assembled Markdown.
+
+    When `output_md` or `checkpoint_dir` is provided, each page is persisted as
+    it finishes so interrupted runs resume from the last completed page.
+    """
     try:
         import fitz
     except ImportError:
@@ -119,23 +139,48 @@ def convert_pdf_to_md(
     if not pdf_p.exists():
         raise FileNotFoundError(f"PDF not found: {pdf_p}")
 
+    auto_ckpt = False
+    ckpt_path: Path | None = None
+    if checkpoint_dir is not None:
+        ckpt_path = Path(checkpoint_dir)
+    elif output_md is not None:
+        out_p = Path(output_md)
+        ckpt_path = out_p.parent / f".{out_p.name}.checkpoints"
+        auto_ckpt = True
+
+    if ckpt_path is not None:
+        ckpt_path.mkdir(parents=True, exist_ok=True)
+
     doc = fitz.open(pdf_p)
-    pages_md = []
+    pages_md: list[str] = []
 
-    for i, page in enumerate(doc):
-        pix = page.get_pixmap(dpi=dpi)
-        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+    try:
+        for i, page in enumerate(doc):
+            page_file = ckpt_path / f"page_{i + 1:05d}.md" if ckpt_path is not None else None
+            if resume and page_file is not None and page_file.exists():
+                pages_md.append(page_file.read_text(encoding="utf-8"))
+                continue
 
-        res = transcribe(
-            img,
-            backend=backend,
-            model=model,
-            enhance=enhance,
-            repair=repair,
-            document_year=document_year,
-            use_dictionary=use_dictionary,
-        )
-        pages_md.append(f"## Page {i + 1}\n\n{res.text}")
+            pix = page.get_pixmap(dpi=dpi)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+
+            res = transcribe(
+                img,
+                backend=backend,
+                model=model,
+                enhance=enhance,
+                repair=repair,
+                document_year=document_year,
+                use_dictionary=use_dictionary,
+                lang=lang,
+                timeout=timeout,
+            )
+            page_section = f"## Page {i + 1}\n\n{res.text}"
+            if page_file is not None:
+                page_file.write_text(page_section, encoding="utf-8")
+            pages_md.append(page_section)
+    finally:
+        doc.close()
 
     full_md = "\n\n---\n\n".join(pages_md)
 
@@ -143,5 +188,7 @@ def convert_pdf_to_md(
         out_p = Path(output_md)
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(full_md, encoding="utf-8")
+        if auto_ckpt and ckpt_path is not None and ckpt_path.exists():
+            shutil.rmtree(ckpt_path, ignore_errors=True)
 
     return full_md

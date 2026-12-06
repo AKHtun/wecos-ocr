@@ -20,11 +20,16 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
+        cache: pip
 
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install ".[all]" pytest
+        pip install ".[all]" pytest ruff
+
+    - name: Lint
+      run: |
+        ruff check wecos_ocr/ tests/
 
     - name: Run test suite
       run: |

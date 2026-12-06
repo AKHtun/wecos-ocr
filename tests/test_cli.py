@@ -5,7 +5,6 @@ command line cannot express it, and the default -- dictionary guessing OFF --
 must survive the trip from argparse into the pipeline call.
 """
 import sys
-from pathlib import Path
 
 import pytest
 

@@ -6,9 +6,8 @@ Specialized for:
 - Background normalization and ink darkening for VLM OCR.
 """
 
-from typing import Union
-from PIL import Image, ImageEnhance, ImageOps
 import numpy as np
+from PIL import Image, ImageEnhance, ImageOps
 
 
 def is_yellowed_or_low_contrast(image: Image.Image) -> bool:
