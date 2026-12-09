@@ -1,6 +1,6 @@
 # wecos-ocr
 
-[![Version](https://img.shields.io/badge/version-v0.2.0-blue.svg)](https://github.com/AKHtun/wecos-ocr/releases)
+[![Version](https://img.shields.io/badge/version-v0.3.0-blue.svg)](https://github.com/AKHtun/wecos-ocr/releases)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-brightgreen.svg)](https://www.python.org/downloads/)
 
@@ -32,6 +32,7 @@ Everything here runs **locally**: inference, retrieval and the corpora never lea
 4. **Word, Stop & Paragraph Segmentation:** MaxMatch + syllable-fallback word segmentation, Burmese stop splitting (`။` / `၊`), and PDF hard-wrap paragraph reflow (`wecos-ocr segment`).
 5. **Protected-Span Proofreading & Decode Guards:** Second-pass VLM proofreading with repetition-loop detection and deterministic protected-span abstention (`URLs`, Latin tokens, numerals, personal honorifics), plus non-silent repetition/truncation decode guards.
 6. **Multi-Backend Inference & EPUB 3 Export:** Local Ollama VLM, OpenAI-compatible `llama.cpp` server (`Surya` HTML-to-Markdown / plain / raw), Tesseract zero-GPU CPU fallback, and clean EPUB 3.0 export (`wecos-ocr epub`).
+7. **PDF & Markdown Translation (`EN <-> MY`):** Hybrid text-layer / OCR extraction (`wecos-ocr pdf-translate`) and block-resumable Markdown translation (`wecos-ocr translate`) with literary (`formal`) vs. spoken (`colloquial`) register gating, URL preservation, script-leak detection, and bilingual side-by-side EPUB 3 output.
 
 ---
 
@@ -108,6 +109,12 @@ wecos-ocr segment "ပထမ စာပိုဒ် ဖြစ်သည်၊ န�
 
 # Export OCR Markdown to EPUB 3.0 (optional KFX conversion if external boko CLI is installed)
 wecos-ocr epub book.md -o book.epub
+
+# Translate a Markdown file cleanly (formal literary Burmese, resumable checkpoints)
+wecos-ocr translate book.md -o book_my.md --to my --register formal
+
+# End-to-end PDF -> Translate -> Bilingual EPUB 3 (auto text-layer or OCR per page)
+wecos-ocr pdf-translate book.pdf -o book_bilingual.epub --to my --bilingual
 
 # Check CLI version
 wecos-ocr --version

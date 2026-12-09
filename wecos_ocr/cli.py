@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 from . import __version__
@@ -11,6 +12,7 @@ from .backends.ollama import DEFAULT_OLLAMA_MODEL
 from .epub_export import convert_epub_to_kfx, export_markdown_to_epub
 from .linguistics.segmenter import analyze_myanmar_text
 from .pipeline import convert_pdf_to_md, transcribe
+from .translate import DEFAULT_TRANSLATE_MODEL, translate_markdown, translate_pdf
 
 
 def _add_shared_ocr_flags(p: argparse.ArgumentParser) -> None:
@@ -58,7 +60,7 @@ def _add_shared_ocr_flags(p: argparse.ArgumentParser) -> None:
 def main():
     parser = argparse.ArgumentParser(
         prog="wecos-ocr",
-        description="Sovereign Myanmar Optical Character Recognition, Segmentation & EPUB CLI",
+        description="Sovereign Myanmar OCR, Segmentation, Translation & EPUB CLI",
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
@@ -100,6 +102,48 @@ def main():
     epub_parser.add_argument("--font", type=Path, default=None, help="Path to Myanmar TTF/OTF font to embed")
     epub_parser.add_argument("--no-font", action="store_true", help="Do not embed a Myanmar font")
     epub_parser.add_argument("--kfx", action="store_true", help="Also convert EPUB to KFX via boko CLI")
+
+    # Command: translate
+    tr_parser = subparsers.add_parser("translate", help="Translate a Markdown document cleanly")
+    tr_parser.add_argument("input_md", type=Path, help="Path to input Markdown file")
+    tr_parser.add_argument("-o", "--output", type=Path, default=None, help="Output .md or .epub path")
+    tr_parser.add_argument("--from", dest="source_lang", default="auto", choices=["auto", "en", "my"])
+    tr_parser.add_argument("--to", dest="target_lang", default="my", choices=["my", "en"])
+    tr_parser.add_argument("--backend", default="ollama", choices=["ollama", "openai"])
+    tr_parser.add_argument("--model", default=DEFAULT_TRANSLATE_MODEL, help="Translation model name")
+    tr_parser.add_argument("--endpoint", default=None, help="Translation backend endpoint URL")
+    tr_parser.add_argument("--register", default=None, choices=["formal", "colloquial"], help="Target Burmese register")
+    tr_parser.add_argument("--bilingual", action="store_true", help="Include source blockquote above each translation")
+    tr_parser.add_argument("--epub", action="store_true", help="Also export translated Markdown to EPUB 3.0")
+    tr_parser.add_argument("--font", type=Path, default=None, help="Path to Myanmar TTF/OTF font for EPUB")
+    tr_parser.add_argument("--no-font", action="store_true", help="Do not embed a Myanmar font")
+    tr_parser.add_argument("--no-resume", action="store_true", help="Ignore existing block checkpoints")
+    tr_parser.add_argument("--timeout", type=int, default=180, help="Translation request timeout in seconds")
+    tr_parser.add_argument("--audit-json", type=Path, default=None, help="Write register/audit report JSON")
+
+    # Command: pdf-translate
+    pt_parser = subparsers.add_parser("pdf-translate", help="Extract/OCR a PDF and translate to Markdown or EPUB 3.0")
+    pt_parser.add_argument("input_pdf", type=Path, help="Path to input PDF file")
+    pt_parser.add_argument("-o", "--output", type=Path, default=None, help="Output .md or .epub path")
+    pt_parser.add_argument("--from", dest="source_lang", default="auto", choices=["auto", "en", "my"])
+    pt_parser.add_argument("--to", dest="target_lang", default="my", choices=["my", "en"])
+    pt_parser.add_argument("--ocr-backend", default="ollama", choices=["ollama", "tesseract", "llamacpp"])
+    pt_parser.add_argument("--ocr-model", default=DEFAULT_OLLAMA_MODEL, help="OCR model name")
+    pt_parser.add_argument("--translate-backend", default="ollama", choices=["ollama", "openai"])
+    pt_parser.add_argument("--translate-model", default=DEFAULT_TRANSLATE_MODEL, help="Translation model name")
+    pt_parser.add_argument("--translate-endpoint", default=None, help="Translation backend endpoint URL")
+    pt_parser.add_argument("--register", default=None, choices=["formal", "colloquial"], help="Target Burmese register")
+    pt_parser.add_argument("--bilingual", action="store_true", help="Include source blockquote above each translation")
+    ocr_mode_grp = pt_parser.add_mutually_exclusive_group()
+    ocr_mode_grp.add_argument("--force-ocr", action="store_true", help="Run OCR on every page even if text layer exists")
+    ocr_mode_grp.add_argument("--text-only", action="store_true", help="Use native PDF text layer only (never OCR)")
+    pt_parser.add_argument("--dpi", type=int, default=150, help="Rendering DPI for OCR pages")
+    pt_parser.add_argument("--epub", action="store_true", help="Also export translated Markdown to EPUB 3.0")
+    pt_parser.add_argument("--font", type=Path, default=None, help="Path to Myanmar TTF/OTF font for EPUB")
+    pt_parser.add_argument("--no-font", action="store_true", help="Do not embed a Myanmar font")
+    pt_parser.add_argument("--no-resume", action="store_true", help="Ignore existing block checkpoints")
+    pt_parser.add_argument("--timeout", type=int, default=180, help="Request timeout in seconds")
+    pt_parser.add_argument("--audit-json", type=Path, default=None, help="Write register/audit report JSON")
 
     args = parser.parse_args()
 
@@ -202,6 +246,100 @@ def main():
         if args.kfx:
             kfx = convert_epub_to_kfx(epub)
             print(f"Exported KFX: {kfx}")
+
+    elif args.command == "translate":
+        if not args.input_md.is_file():
+            print(f"Error: File not found: {args.input_md}", file=sys.stderr)
+            sys.exit(1)
+        t_kw: dict = {"timeout": args.timeout}
+        if args.endpoint is not None:
+            t_kw["endpoint"] = args.endpoint
+        is_direct_epub = args.output is not None and args.output.suffix.lower() == ".epub"
+        md_out = None if is_direct_epub else args.output
+        res = translate_markdown(
+            args.input_md,
+            output_md=md_out,
+            source_lang=args.source_lang,
+            target_lang=args.target_lang,
+            backend=args.backend,
+            model=args.model,
+            register=args.register,
+            bilingual=args.bilingual,
+            resume=not args.no_resume,
+            **t_kw,
+        )
+        if is_direct_epub and args.output is not None:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_md = Path(tmpdir) / f"{args.input_md.stem}_translated.md"
+                tmp_md.write_text(res.text, encoding="utf-8")
+                export_markdown_to_epub(
+                    tmp_md,
+                    args.output,
+                    title=args.input_md.stem,
+                    font_path=args.font,
+                    embed_font=not args.no_font,
+                )
+            print(f"Translated EPUB 3 written to {args.output}")
+        elif args.epub and args.output is not None:
+            epub_path = args.output.with_suffix(".epub")
+            export_markdown_to_epub(
+                args.output,
+                epub_path,
+                title=args.input_md.stem,
+                font_path=args.font,
+                embed_font=not args.no_font,
+            )
+            print(f"Translated Markdown written to {args.output} (+ {epub_path})")
+        elif args.output is not None:
+            print(f"Translated Markdown written to {args.output}")
+        else:
+            print(res.text)
+        if args.audit_json is not None:
+            args.audit_json.parent.mkdir(parents=True, exist_ok=True)
+            args.audit_json.write_text(
+                json.dumps(res.audit, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+    elif args.command == "pdf-translate":
+        if not args.input_pdf.is_file():
+            print(f"Error: File not found: {args.input_pdf}", file=sys.stderr)
+            sys.exit(1)
+        use_ocr = True if args.force_ocr else (False if args.text_only else None)
+        t_kw = {"timeout": args.timeout}
+        if args.translate_endpoint is not None:
+            t_kw["endpoint"] = args.translate_endpoint
+        res = translate_pdf(
+            args.input_pdf,
+            output_path=args.output,
+            source_lang=args.source_lang,
+            target_lang=args.target_lang,
+            use_ocr=use_ocr,
+            dpi=args.dpi,
+            ocr_backend=args.ocr_backend,
+            ocr_model=args.ocr_model,
+            translate_backend=args.translate_backend,
+            translate_model=args.translate_model,
+            translate_kwargs=t_kw,
+            register=args.register,
+            bilingual=args.bilingual,
+            also_epub=args.epub,
+            font_path=args.font,
+            embed_font=not args.no_font,
+            resume=not args.no_resume,
+        )
+        if args.output is None:
+            print(res.text)
+        elif res.epub_path is not None and res.epub_path != args.output:
+            print(f"Translated PDF written to {args.output} (+ {res.epub_path})")
+        else:
+            print(f"Translated PDF written to {args.output}")
+        if args.audit_json is not None:
+            args.audit_json.parent.mkdir(parents=True, exist_ok=True)
+            args.audit_json.write_text(
+                json.dumps(res.audit, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
 
 
 if __name__ == "__main__":

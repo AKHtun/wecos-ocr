@@ -4,6 +4,13 @@ All notable changes to `wecos-ocr` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- Standalone EN <-> MY Markdown & PDF translation pipeline (`wecos_ocr/translate.py`): `OllamaTranslator` (default `hf.co/tencent/Hy-MT3-30B-A3B-GGUF:Q4_K_M`), `OpenAICompatibleTranslator`, `translate_text`, `translate_markdown` (frontmatter/code/page-header preservation + per-block checkpoint resume + bilingual quote-block formatting), and `translate_pdf` (hybrid native text-layer + OCR fallback + `.epub` export).
+- MIT-licensed Burmese register & script-leak auditor (`wecos_ocr/linguistics/register_checker.py`) wired into `translate` audits and exported via `wecos_ocr.linguistics`.
+- CLI subcommands `wecos-ocr translate` and `wecos-ocr pdf-translate` with `--register`, `--bilingual`, `--epub`, `--force-ocr` / `--text-only`, and `--audit-json`.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

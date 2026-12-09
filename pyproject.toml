@@ -4,15 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "wecos-ocr"
-version = "0.2.0"
-description = "Sovereign Myanmar OCR, Historical Epigraphical Decipherment, Segmentation & EPUB Suite"
+version = "0.3.0"
+description = "Sovereign Myanmar OCR, Epigraphical Decipherment, Segmentation, PDF Translation & EPUB Suite"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
 authors = [
     { name = "AKHtun", email = "aungkhainghtun.akh@gmail.com" }
 ]
-keywords = ["ocr", "myanmar", "burmese", "epigraphy", "pali", "syllables", "vlm", "nlp"]
+keywords = ["ocr", "myanmar", "burmese", "epigraphy", "pali", "syllables", "vlm", "nlp", "translation", "epub"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

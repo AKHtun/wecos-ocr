@@ -1,7 +1,9 @@
-"""wecos_ocr.linguistics: Syllable FSA, canonical normalizers, segmenter, and orthographic repair."""
+"""wecos_ocr.linguistics: Syllable FSA, canonical normalizers, segmenter, register audit, and repair."""
 
 from .normalizer import clean_myanmar_canonical
 from .orthography import MyanmarOrthographyGuard, get_myanmar_orthography_guard, repair_ocr_spelling
+from .register_checker import audit as audit_register
+from .register_checker import script_flags
 from .segmenter import (
     analyze_myanmar_text,
     reflow_paragraphs,
@@ -32,4 +34,6 @@ __all__ = [
     "segment_words",
     "split_clauses",
     "split_sentences",
+    "audit_register",
+    "script_flags",
 ]
