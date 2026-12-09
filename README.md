@@ -1,6 +1,6 @@
 # wecos-ocr
 
-[![Version](https://img.shields.io/badge/version-v0.1.0-blue.svg)](https://github.com/AKHtun/wecos-ocr/releases)
+[![Version](https://img.shields.io/badge/version-v0.2.0-blue.svg)](https://github.com/AKHtun/wecos-ocr/releases)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-brightgreen.svg)](https://www.python.org/downloads/)
 
@@ -29,7 +29,9 @@ Everything here runs **locally**: inference, retrieval and the corpora never lea
 1. **Adaptive Scanned-Plate Vision Preprocessing:** Automatic de-yellowing, CLAHE local contrast stretching, and plate normalization for degraded 20th-century historical scans.
 2. **Formal 12-Category Syllable Segmentation FSA:** Deterministic finite-state automaton implementing the complete 4-character lookahead cascade from *Zin Maung Maung & Yoshiki Mikami (IJCNLP-08)* (99.96% accuracy on MLC 2003 orthography).
 3. **MLC 2003 Orthographic Repair:** Dictionary-guided Maximum Matching (MaxMatch) tokenization, optical confusion pair repair (`စျ` $\rightarrow$ `ဈ`, `ဇက္ပဲ` $\rightarrow$ `ဇကွဲ`, `ခစွေး` $\rightarrow$ `ခခွေး`), and Burmese Zero (`၀`) vs Wa (`ဝ`) contextual disambiguation. The literal ligature table always runs; the **dictionary guesser is opt-in** (see [Historical documents](#historical-documents-the-dictionary-pass-is-opt-in)).
-4. **Multi-Backend Inference:** Dispatch across local Ollama VLM inference and Tesseract zero-GPU CPU fallback.
+4. **Word, Stop & Paragraph Segmentation:** MaxMatch + syllable-fallback word segmentation, Burmese stop splitting (`။` / `၊`), and PDF hard-wrap paragraph reflow (`wecos-ocr segment`).
+5. **Protected-Span Proofreading & Decode Guards:** Second-pass VLM proofreading with repetition-loop detection and deterministic protected-span abstention (`URLs`, Latin tokens, numerals, personal honorifics), plus non-silent repetition/truncation decode guards.
+6. **Multi-Backend Inference & EPUB 3 Export:** Local Ollama VLM, OpenAI-compatible `llama.cpp` server (`Surya` HTML-to-Markdown / plain / raw), Tesseract zero-GPU CPU fallback, and clean EPUB 3.0 export (`wecos-ocr epub`).
 
 ---
 
@@ -98,6 +100,15 @@ wecos-ocr image inscription.jpg --backend tesseract --lang mya+eng
 # Convert a full PDF book to Markdown with per-page checkpoint resume
 wecos-ocr pdf book.pdf --output book.md --enhance --backend ollama
 
+# Use llama.cpp server (e.g. Surya Burmese GGUF) with structured Markdown output
+wecos-ocr image page.jpg --backend llamacpp --endpoint http://127.0.0.1:8091 --output-format markdown
+
+# Segment Burmese words, stops (။/၊), and paragraphs
+wecos-ocr segment "ပထမ စာပိုဒ် ဖြစ်သည်၊ နောက် စာကြောင်း ဖြစ်သည်။" --json
+
+# Export OCR Markdown to EPUB 3.0 (optional KFX conversion if external boko CLI is installed)
+wecos-ocr epub book.md -o book.epub
+
 # Check CLI version
 wecos-ocr --version
 ```
@@ -160,4 +171,4 @@ ollama run hf.co/AKHtun/wecos-myanmar-ocr-8b-GGUF
 
 ## License
 
-Distributed under the **Apache License 2.0**.
+Distributed under the **Apache License 2.0** (see [`LICENSE`](LICENSE)). Bundled MIT components and optional external tool licenses (`PyMuPDF`, `Tesseract`, `Surya GGUF`, `boko`) are detailed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

@@ -75,6 +75,11 @@ class MyanmarOrthographyGuard:
         self._loaded: bool = False
         self._load(custom_words_path)
 
+    @property
+    def is_loaded(self) -> bool:
+        """Return True when headword dictionaries were loaded successfully."""
+        return self._loaded
+
     def _load(self, custom_path: Path | None = None) -> None:
         """Load bundled or custom headword list."""
         try:

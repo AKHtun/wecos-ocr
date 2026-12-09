@@ -1,4 +1,5 @@
 """End-to-End Transcription Pipeline & PDF Document Processing."""
+from __future__ import annotations
 
 import shutil
 from dataclasses import dataclass, field
@@ -7,7 +8,7 @@ from typing import Any
 
 from PIL import Image
 
-from .backends import BaseOCRBackend, OllamaBackend, TesseractBackend
+from .backends import BaseOCRBackend, LlamaCppBackend, OllamaBackend, TesseractBackend
 from .backends.ollama import DEFAULT_OLLAMA_MODEL
 from .linguistics import clean_myanmar_canonical, repair_ocr_spelling, segment_syllables
 from .vision import enhance_scanned_plate, is_yellowed_or_low_contrast
@@ -16,6 +17,7 @@ from .vision import enhance_scanned_plate, is_yellowed_or_low_contrast
 @dataclass
 class OCRResult:
     """Structured OCR transcription result."""
+
     text: str
     raw_text: str
     engine: str
@@ -27,10 +29,11 @@ def _get_backend(name: str, **kwargs) -> BaseOCRBackend:
     name_lower = name.lower()
     if name_lower == "ollama":
         return OllamaBackend(**kwargs)
-    elif name_lower == "tesseract":
+    if name_lower == "tesseract":
         return TesseractBackend(**kwargs)
-    else:
-        raise ValueError(f"Unknown OCR backend: {name}. Supported: 'ollama', 'tesseract'")
+    if name_lower == "llamacpp":
+        return LlamaCppBackend(**kwargs)
+    raise ValueError(f"Unknown OCR backend: {name}. Supported: 'ollama', 'tesseract', 'llamacpp'")
 
 
 def transcribe(
@@ -75,6 +78,11 @@ def transcribe(
                 backend_kwargs["model"] = model
             if timeout is not None and "timeout" not in backend_kwargs:
                 backend_kwargs["timeout"] = timeout
+        elif backend_lower == "llamacpp":
+            if model != DEFAULT_OLLAMA_MODEL and "model" not in backend_kwargs:
+                backend_kwargs["model"] = model
+            if timeout is not None and "timeout" not in backend_kwargs:
+                backend_kwargs["timeout"] = timeout
         elif backend_lower == "tesseract":
             if lang is not None and "lang" not in backend_kwargs:
                 backend_kwargs["lang"] = lang
@@ -89,6 +97,9 @@ def transcribe(
     # 4. Orthographic and syllable repair
     repaired_text = clean_myanmar_canonical(raw_text)
     telemetry: dict[str, Any] = {"enhanced_vision": enhanced_applied}
+    guard_report = getattr(engine_instance, "last_guard_report", None)
+    if guard_report is not None:
+        telemetry["guard_report"] = guard_report
 
     if repair:
         repaired_text, rep_telem = repair_ocr_spelling(
@@ -121,6 +132,7 @@ def convert_pdf_to_md(
     timeout: int | None = None,
     checkpoint_dir: str | Path | None = None,
     resume: bool = True,
+    **backend_kwargs,
 ) -> str:
     """Convert a multi-page PDF book into clean, assembled Markdown.
 
@@ -174,6 +186,7 @@ def convert_pdf_to_md(
                 use_dictionary=use_dictionary,
                 lang=lang,
                 timeout=timeout,
+                **backend_kwargs,
             )
             page_section = f"## Page {i + 1}\n\n{res.text}"
             if page_file is not None:

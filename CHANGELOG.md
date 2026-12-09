@@ -4,17 +4,18 @@ All notable changes to `wecos-ocr` will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed
-- Aligned the default Ollama model across `OllamaBackend`, `pipeline.py`, and `cli.py` to `hf.co/AKHtun/wecos-myanmar-ocr-8b-GGUF` (matching the README and Hugging Face repository).
-- Implemented real per-page checkpointing and automatic resume in `convert_pdf_to_md()` (with `--no-resume` on `wecos-ocr pdf`).
-- Removed the broken `"vllm"` alias to `OllamaBackend` and trimmed unshipped backend claims (Transformers, Cloud Vision) from docs and `pyproject.toml`.
-- Added timeout retry (default 1 retry) with a clear cold-load message in `OllamaBackend`, plus `--timeout` on the CLI.
-- Updated `README.md` installation instructions to install from GitHub while PyPI publishing is pending, and documented Tesseract system dependencies (`tesseract-ocr` + `mya` traineddata).
+## [0.2.0] - 2026-12-09
 
 ### Added
-- `--lang` CLI flag and `lang` parameter in `transcribe()` / `convert_pdf_to_md()` for the Tesseract backend.
-- `--version` flag on the `wecos-ocr` CLI.
-- `tesseract` optional dependency extra in `pyproject.toml` and `ruff` lint + pip caching in CI.
+- `LlamaCppBackend` (`--backend llamacpp`) for OpenAI-compatible `llama-server` multimodal OCR (including Surya `<div data-label=...>` structured Markdown/plain/raw conversion via `html_to_markdown()` and `strip_html_text()`), with loopback proxy bypass.
+- MIT-licensed `ocr_guards.py` (`decode_gate`, `repeated_suffix`, `OCRDecodeGuardError`, `pad_image_for_ocr`, `cer`, `bucket`) wired into `LlamaCppBackend` and `transcribe()`.
+- `loop.py`, MIT-licensed `protected_spans.py` (URLs, Latin identifiers, numeric/wa tokens, anchored personal honorifics), and `proofread.py` (`proofread_draft` second-pass VLM proofreader with protected-span abstention).
+- `segmenter.py` (`segment_words`, `split_sentences`, `split_clauses`, `reflow_paragraphs`, `analyze_myanmar_text`) plus `wecos-ocr segment` CLI subcommand and MIT `myanmartools_words.jsonl` lexicon asset.
+- `epub_export.py` (`export_markdown_to_epub`, optional `boko` KFX subprocess hook) plus `wecos-ocr epub` CLI subcommand.
+- `THIRD_PARTY_LICENSES.md` and wheel `force-include` for `wecos_ocr/linguistics/data`.
+
+### Fixed
+- Merged v0.1.0 fixes into release history: default Ollama model alignment (`hf.co/AKHtun/wecos-myanmar-ocr-8b-GGUF`), per-page PDF checkpointing/resume, timeout retries, removal of unshipped aliases, `--lang` / `--timeout` / `--version` CLI flags, and `ruff` CI checks.
 
 ## [0.1.0] - 2026-11-24
 

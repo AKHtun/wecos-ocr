@@ -1,7 +1,14 @@
-"""wecos_ocr.linguistics: Syllable FSA, canonical normalizers, and orthographic repair."""
+"""wecos_ocr.linguistics: Syllable FSA, canonical normalizers, segmenter, and orthographic repair."""
 
 from .normalizer import clean_myanmar_canonical
 from .orthography import MyanmarOrthographyGuard, get_myanmar_orthography_guard, repair_ocr_spelling
+from .segmenter import (
+    analyze_myanmar_text,
+    reflow_paragraphs,
+    segment_words,
+    split_clauses,
+    split_sentences,
+)
 from .syllable import (
     Category,
     classify_char,
@@ -20,5 +27,9 @@ __all__ = [
     "MyanmarOrthographyGuard",
     "get_myanmar_orthography_guard",
     "repair_ocr_spelling",
+    "analyze_myanmar_text",
+    "reflow_paragraphs",
+    "segment_words",
+    "split_clauses",
+    "split_sentences",
 ]
-
