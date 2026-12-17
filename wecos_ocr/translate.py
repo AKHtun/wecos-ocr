@@ -452,7 +452,6 @@ def _translation_cache_identity(
         temperature = None
         timeout = None
         retries = None
-        api_key = None
     elif isinstance(backend, str):
         backend_key = backend.lower()
         default_endpoint = (
@@ -464,15 +463,11 @@ def _translation_cache_identity(
         temperature = backend_kwargs.get("temperature", 0.2)
         timeout = backend_kwargs.get("timeout", 180)
         retries = backend_kwargs.get("retries", 1)
-        api_key = backend_kwargs.get("api_key")
-        if backend_key in ("openai", "openai-compatible") and not api_key:
-            api_key = os.environ.get("WECOS_TRANSLATE_API_KEY") or os.environ.get("OPENAI_API_KEY")
     else:
         endpoint = getattr(backend, "endpoint", None)
         temperature = getattr(backend, "temperature", None)
         timeout = getattr(backend, "timeout", None)
         retries = getattr(backend, "retries", None)
-        api_key = getattr(backend, "api_key", None)
     return {
         "source_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
         "source_lang": source_lang,
@@ -484,7 +479,6 @@ def _translation_cache_identity(
         "temperature": temperature,
         "timeout": timeout,
         "retries": retries,
-        "api_key_sha256": hashlib.sha256(api_key.encode("utf-8")).hexdigest() if api_key else None,
     }
 
 
