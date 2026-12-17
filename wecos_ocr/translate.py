@@ -443,9 +443,36 @@ def _translation_cache_identity(
     backend: str | BaseTranslator,
     model: str,
     translate_fn: Callable[[str], str] | None,
-) -> dict[str, str | None]:
+    backend_kwargs: dict[str, Any],
+) -> dict[str, Any]:
     backend_name = "callable" if translate_fn is not None else backend if isinstance(backend, str) else type(backend).__name__
     resolved_model = model if isinstance(backend, str) or translate_fn is not None else getattr(backend, "model", model)
+    if translate_fn is not None:
+        endpoint = None
+        temperature = None
+        timeout = None
+        retries = None
+        api_key = None
+    elif isinstance(backend, str):
+        backend_key = backend.lower()
+        default_endpoint = (
+            DEFAULT_OPENAI_ENDPOINT
+            if backend_key in ("openai", "openai-compatible")
+            else DEFAULT_OLLAMA_ENDPOINT
+        )
+        endpoint = backend_kwargs.get("endpoint", default_endpoint)
+        temperature = backend_kwargs.get("temperature", 0.2)
+        timeout = backend_kwargs.get("timeout", 180)
+        retries = backend_kwargs.get("retries", 1)
+        api_key = backend_kwargs.get("api_key")
+        if backend_key in ("openai", "openai-compatible") and not api_key:
+            api_key = os.environ.get("WECOS_TRANSLATE_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    else:
+        endpoint = getattr(backend, "endpoint", None)
+        temperature = getattr(backend, "temperature", None)
+        timeout = getattr(backend, "timeout", None)
+        retries = getattr(backend, "retries", None)
+        api_key = getattr(backend, "api_key", None)
     return {
         "source_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
         "source_lang": source_lang,
@@ -453,7 +480,42 @@ def _translation_cache_identity(
         "register": register,
         "backend": backend_name,
         "model": resolved_model,
+        "endpoint": endpoint.rstrip("/") if isinstance(endpoint, str) else endpoint,
+        "temperature": temperature,
+        "timeout": timeout,
+        "retries": retries,
+        "api_key_sha256": hashlib.sha256(api_key.encode("utf-8")).hexdigest() if api_key else None,
     }
+
+
+def _valid_cached_audit(audit: dict[str, Any], target_lang: str) -> bool:
+    required_types: dict[str, type] = {
+        "missing_urls": list,
+        "loop_detected": bool,
+    }
+    if target_lang == "my":
+        required_types.update(
+            {
+                "register": dict,
+                "scripts": dict,
+                "register_violations": list,
+                "thai_positions": list,
+                "other_myanmar_script_positions": list,
+            }
+        )
+    if any(key not in audit or not isinstance(audit[key], expected) for key, expected in required_types.items()):
+        return False
+    if not all(isinstance(url, str) for url in audit["missing_urls"]):
+        return False
+    if target_lang == "my":
+        return all(
+            isinstance(violation, dict) for violation in audit["register_violations"]
+        ) and all(
+            type(position) is int
+            for key in ("thai_positions", "other_myanmar_script_positions")
+            for position in audit[key]
+        )
+    return True
 
 
 def translate_markdown(
@@ -527,6 +589,7 @@ def translate_markdown(
             backend=backend,
             model=model,
             translate_fn=translate_fn,
+            backend_kwargs=backend_kwargs,
         )
         if resume and ckpt_file is not None and ckpt_file.is_file():
             try:
@@ -535,6 +598,7 @@ def translate_markdown(
                     isinstance(cached, dict)
                     and isinstance(cached.get("translated"), str)
                     and isinstance(cached.get("audit"), dict)
+                    and _valid_cached_audit(cached["audit"], target_lang)
                     and all(cached.get(key) == value for key, value in cache_identity.items())
                 ):
                     translated = cached["translated"]
@@ -542,7 +606,7 @@ def translate_markdown(
                     resumed_blocks += 1
                 else:
                     cached = None
-            except (json.JSONDecodeError, KeyError, OSError):
+            except (json.JSONDecodeError, KeyError, OSError, UnicodeDecodeError):
                 cached = None
         else:
             cached = None
