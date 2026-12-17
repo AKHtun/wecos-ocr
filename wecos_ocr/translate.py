@@ -5,6 +5,7 @@ Uses standard-library HTTP clients against local Ollama (e.g. ``tencent/Hy-MT3-3
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -433,6 +434,28 @@ def _format_bilingual_block(source: str, translated: str) -> str:
     return f"{quoted}\n\n{translated}"
 
 
+def _translation_cache_identity(
+    content: str,
+    *,
+    source_lang: str,
+    target_lang: str,
+    register: str | None,
+    backend: str | BaseTranslator,
+    model: str,
+    translate_fn: Callable[[str], str] | None,
+) -> dict[str, str | None]:
+    backend_name = "callable" if translate_fn is not None else backend if isinstance(backend, str) else type(backend).__name__
+    resolved_model = model if isinstance(backend, str) or translate_fn is not None else getattr(backend, "model", model)
+    return {
+        "source_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        "source_lang": source_lang,
+        "target_lang": target_lang,
+        "register": register,
+        "backend": backend_name,
+        "model": resolved_model,
+    }
+
+
 def translate_markdown(
     md_text_or_path: str | Path,
     *,
@@ -496,12 +519,35 @@ def translate_markdown(
 
         total_blocks += 1
         ckpt_file = ckpt_path / f"block_{total_blocks:05d}.json" if ckpt_path is not None else None
+        cache_identity = _translation_cache_identity(
+            content,
+            source_lang=resolved_src,
+            target_lang=target_lang,
+            register=register,
+            backend=backend,
+            model=model,
+            translate_fn=translate_fn,
+        )
         if resume and ckpt_file is not None and ckpt_file.is_file():
-            cached = json.loads(ckpt_file.read_text(encoding="utf-8"))
-            translated = cached["translated"]
-            audit = cached["audit"]
-            resumed_blocks += 1
+            try:
+                cached = json.loads(ckpt_file.read_text(encoding="utf-8"))
+                if (
+                    isinstance(cached, dict)
+                    and isinstance(cached.get("translated"), str)
+                    and isinstance(cached.get("audit"), dict)
+                    and all(cached.get(key) == value for key, value in cache_identity.items())
+                ):
+                    translated = cached["translated"]
+                    audit = cached["audit"]
+                    resumed_blocks += 1
+                else:
+                    cached = None
+            except (json.JSONDecodeError, KeyError, OSError):
+                cached = None
         else:
+            cached = None
+
+        if cached is None:
             res = translate_text(
                 content,
                 source_lang=resolved_src,
@@ -518,7 +564,10 @@ def translate_markdown(
             used_model = res.model
             if ckpt_file is not None:
                 ckpt_file.write_text(
-                    json.dumps({"translated": translated, "audit": audit}, ensure_ascii=False),
+                    json.dumps(
+                        {**cache_identity, "translated": translated, "audit": audit},
+                        ensure_ascii=False,
+                    ),
                     encoding="utf-8",
                 )
 

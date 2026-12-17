@@ -102,6 +102,61 @@ def test_translate_markdown_preserves_structure_bilingual_and_resumes(tmp_path):
     assert "> Second paragraph here.\n\nမြန်မာ(Second paragraph here.)။" in res.text
 
 
+def test_translate_markdown_ignores_stale_or_corrupt_checkpoints(tmp_path):
+    out_md = tmp_path / "changed.md"
+    ckpt_dir = tmp_path / "checkpoints"
+    calls = {"n": 0}
+
+    def translate_fn(block: str) -> str:
+        calls["n"] += 1
+        return f"translation {calls['n']}: {block}"
+
+    translate_markdown(
+        "Original paragraph.",
+        output_md=out_md,
+        checkpoint_dir=ckpt_dir,
+        target_lang="en",
+        translate_fn=translate_fn,
+    )
+
+    result = translate_markdown(
+        "Changed paragraph.",
+        output_md=out_md,
+        checkpoint_dir=ckpt_dir,
+        target_lang="en",
+        translate_fn=translate_fn,
+    )
+
+    assert calls["n"] == 2
+    assert result.audit["resumed_blocks"] == 0
+    assert "Changed paragraph." in result.text
+
+    ckpt_file = ckpt_dir / "block_00001.json"
+    ckpt_file.write_text("{broken", encoding="utf-8")
+    result = translate_markdown(
+        "Changed paragraph.",
+        output_md=out_md,
+        checkpoint_dir=ckpt_dir,
+        target_lang="en",
+        translate_fn=translate_fn,
+    )
+
+    assert calls["n"] == 3
+    assert result.audit["resumed_blocks"] == 0
+
+    ckpt_file.write_text("[]", encoding="utf-8")
+    result = translate_markdown(
+        "Changed paragraph.",
+        output_md=out_md,
+        checkpoint_dir=ckpt_dir,
+        target_lang="en",
+        translate_fn=translate_fn,
+    )
+
+    assert calls["n"] == 4
+    assert result.audit["resumed_blocks"] == 0
+
+
 def test_translator_http_backends_and_timeout_retry(monkeypatch):
     with pytest.raises(ValueError, match="Unknown translation backend"):
         _get_translator("deepl")
