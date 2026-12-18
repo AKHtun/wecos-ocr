@@ -157,6 +157,91 @@ def test_translate_markdown_ignores_stale_or_corrupt_checkpoints(tmp_path):
     assert result.audit["resumed_blocks"] == 0
 
 
+def test_translate_markdown_invalidates_checkpoint_when_backend_settings_change(tmp_path):
+    translator = OllamaTranslator()
+    calls = {"n": 0}
+
+    def fake_translate(text: str, **_kwargs) -> str:
+        calls["n"] += 1
+        return f"translation {calls['n']}: {text}"
+
+    translator.translate = fake_translate
+    kwargs = {
+        "target_lang": "en",
+        "backend": translator,
+        "checkpoint_dir": tmp_path / "checkpoints",
+    }
+
+    translate_markdown("A paragraph.", **kwargs)
+    translator.endpoint = "http://localhost:11435"
+    endpoint_result = translate_markdown("A paragraph.", **kwargs)
+    translator.temperature = 0.8
+    temperature_result = translate_markdown("A paragraph.", **kwargs)
+    resumed_result = translate_markdown("A paragraph.", **kwargs)
+
+    assert calls["n"] == 3
+    assert endpoint_result.audit["resumed_blocks"] == 0
+    assert temperature_result.audit["resumed_blocks"] == 0
+    assert resumed_result.audit["resumed_blocks"] == 1
+
+
+def test_translate_markdown_rejects_checkpoint_with_invalid_audit_types(tmp_path):
+    calls = {"n": 0}
+
+    def translate_fn(block: str) -> str:
+        calls["n"] += 1
+        return f"translation {calls['n']}: {block}"
+
+    ckpt_dir = tmp_path / "checkpoints"
+    translate_markdown(
+        "A paragraph.",
+        target_lang="en",
+        checkpoint_dir=ckpt_dir,
+        translate_fn=translate_fn,
+    )
+    ckpt_file = ckpt_dir / "block_00001.json"
+    checkpoint = json.loads(ckpt_file.read_text(encoding="utf-8"))
+    checkpoint["audit"]["missing_urls"] = 1
+    ckpt_file.write_text(json.dumps(checkpoint), encoding="utf-8")
+
+    result = translate_markdown(
+        "A paragraph.",
+        target_lang="en",
+        checkpoint_dir=ckpt_dir,
+        translate_fn=translate_fn,
+    )
+
+    assert calls["n"] == 2
+    assert result.audit["resumed_blocks"] == 0
+
+
+def test_translate_markdown_regenerates_checkpoint_with_invalid_utf8(tmp_path):
+    calls = {"n": 0}
+
+    def translate_fn(block: str) -> str:
+        calls["n"] += 1
+        return f"translation {calls['n']}: {block}"
+
+    ckpt_dir = tmp_path / "checkpoints"
+    translate_markdown(
+        "A paragraph.",
+        target_lang="en",
+        checkpoint_dir=ckpt_dir,
+        translate_fn=translate_fn,
+    )
+    (ckpt_dir / "block_00001.json").write_bytes(b"\xff")
+
+    result = translate_markdown(
+        "A paragraph.",
+        target_lang="en",
+        checkpoint_dir=ckpt_dir,
+        translate_fn=translate_fn,
+    )
+
+    assert calls["n"] == 2
+    assert result.audit["resumed_blocks"] == 0
+
+
 def test_translator_http_backends_and_timeout_retry(monkeypatch):
     with pytest.raises(ValueError, match="Unknown translation backend"):
         _get_translator("deepl")
